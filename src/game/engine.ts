@@ -177,6 +177,11 @@ const JUMP = -6.1;
 const JUMP_CUT = -2.2;
 const STOMP_BOUNCE = -4.6;
 
+// one-time sky fly-bys (frames after the run starts, 60 fps)
+const BALLOON_START = 60;
+const PLANE_START = 240;
+const BANNER_TEXT = "KIBRIS'TA BİR ASLAN YATIYOR";
+
 type SkyPal = { top: string; bot: string; far: string; win: string; mid: string; midWin: string; night: boolean };
 // far = distant skyscrapers, mid = closer low-rise blocks, win/midWin = window lights
 const SKY: Record<Zone, SkyPal> = {
@@ -262,6 +267,8 @@ export class Game {
     if (document.fonts && document.fonts.load) {
       document.fonts.load('8px "Press Start 2P"').then(() => (this.fontReady = true)).catch(() => (this.fontReady = true));
     } else this.fontReady = true;
+    // banner text uses a latin-ext glyph; make sure that subset is loaded for the canvas
+    document.fonts?.load?.('8px "Press Start 2P"', BANNER_TEXT).catch(() => {});
   }
 
   // ---------------------------------------------------------------- setup
@@ -1016,8 +1023,12 @@ export class Game {
 
     // far skyline (NYC skyscrapers)
     this.drawSkyline(camX, pal.far, pal.win, pal.nightT);
+    // hot-air balloon drifting across the sky (once per run)
+    this.drawBalloon(pal.nightT);
     // clouds
     this.drawClouds(camX, pal.nightT);
+    // banner plane fly-by (once per run)
+    this.drawBannerPlane(pal.nightT);
     // mid low-rise blocks
     this.drawHills(camX, pal.mid, pal.midWin);
 
@@ -1169,6 +1180,97 @@ export class Game {
       const sc = hash(i * 71) > 0.5 ? 1 : 2;
       g.drawImage(spr, cx, cy, spr.width * sc, spr.height * sc);
     }
+    g.globalAlpha = 1;
+  }
+
+  /** Hot-air balloon: drifts left → right across the sky a single time after the run starts. */
+  private drawBalloon(nightT: number) {
+    const t = this.frames - BALLOON_START;
+    if (t < 0) return;
+    const x = Math.round(-24 + t * 0.2);
+    if (x > this.W + 4) return;
+    const g = this.ctx;
+    const y = Math.round(58 + Math.sin(this.frames * 0.025) * 4);
+    g.globalAlpha = 1 - nightT * 0.25;
+    // envelope
+    g.fillStyle = "#dc2626";
+    g.fillRect(x + 6, y, 8, 2);
+    g.fillRect(x + 3, y + 2, 14, 2);
+    g.fillRect(x + 1, y + 4, 18, 3);
+    g.fillRect(x, y + 7, 20, 6);
+    g.fillRect(x + 1, y + 13, 18, 3);
+    g.fillRect(x + 3, y + 16, 14, 2);
+    g.fillRect(x + 5, y + 18, 10, 2);
+    g.fillRect(x + 7, y + 20, 6, 2);
+    // stripes
+    g.fillStyle = "#fde047";
+    g.fillRect(x + 8, y, 4, 22);
+    g.fillStyle = "#ffffff";
+    g.fillRect(x + 3, y + 4, 2, 12);
+    g.fillRect(x + 15, y + 4, 2, 12);
+    // ropes + basket
+    g.fillStyle = "#1f2937";
+    g.fillRect(x + 7, y + 22, 1, 3);
+    g.fillRect(x + 12, y + 22, 1, 3);
+    g.fillStyle = "#92400e";
+    g.fillRect(x + 7, y + 25, 6, 4);
+    g.fillStyle = "#78350f";
+    g.fillRect(x + 7, y + 25, 6, 1);
+    g.globalAlpha = 1;
+  }
+
+  /** Small prop plane towing a white banner; flies right → left a single time after the run starts. */
+  private drawBannerPlane(nightT: number) {
+    const t = this.frames - PLANE_START;
+    if (t < 0) return;
+    const text = BANNER_TEXT;
+    const bw = text.length * 8 + 8;
+    const x = Math.round(this.W + 8 - t * 0.6);
+    if (x + 38 + bw < 0) return;
+    const g = this.ctx;
+    const y = Math.round(30 + Math.sin(this.frames * 0.04) * 2);
+    g.globalAlpha = 1 - nightT * 0.15;
+    // propeller (flickers)
+    g.fillStyle = "#cbd5e1";
+    if (this.frames % 4 < 2) g.fillRect(x - 1, y + 2, 1, 8);
+    else g.fillRect(x - 1, y + 5, 1, 2);
+    // fuselage
+    g.fillStyle = "#dc2626";
+    g.fillRect(x, y + 5, 2, 2);
+    g.fillRect(x + 2, y + 4, 20, 4);
+    g.fillRect(x + 20, y + 1, 3, 4);
+    g.fillRect(x + 22, y + 4, 3, 2);
+    // cockpit + wing
+    g.fillStyle = "#bae6fd";
+    g.fillRect(x + 6, y + 2, 5, 2);
+    g.fillStyle = "#991b1b";
+    g.fillRect(x + 8, y + 6, 9, 2);
+    // tow rope
+    g.fillStyle = "#1f2937";
+    g.fillRect(x + 25, y + 5, 13, 1);
+    // waving white banner, drawn one character column at a time
+    const bx = x + 38;
+    g.font = '8px "Press Start 2P", monospace';
+    g.textBaseline = "top";
+    g.textAlign = "left";
+    const wave = (i: number) => Math.round(Math.sin(this.frames * 0.12 - i * 0.55) * 1.2);
+    for (let i = -1; i <= text.length; i++) {
+      const cx = bx + 4 + i * 8;
+      const cy = y - 2 + wave(i);
+      const sx = i < 0 ? bx : cx;
+      const sw = i < 0 || i === text.length ? 4 : 8;
+      g.fillStyle = "#94a3b8";
+      g.fillRect(sx, cy, sw, 14);
+      g.fillStyle = "#ffffff";
+      g.fillRect(sx, cy + 1, sw, 12);
+      if (i >= 0 && i < text.length) {
+        g.fillStyle = "#0f172a";
+        g.fillText(text[i], cx, cy + 3);
+      }
+    }
+    g.fillStyle = "#94a3b8";
+    g.fillRect(bx, y - 2 + wave(-1), 1, 14);
+    g.fillRect(bx + bw - 1, y - 2 + wave(text.length), 1, 14);
     g.globalAlpha = 1;
   }
 
